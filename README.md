@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/logo.svg" width="120" alt="vertexsync logo">
+
 # vertexsync
 
 **Geometry-aware version control for survey data.**

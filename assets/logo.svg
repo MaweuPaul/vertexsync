@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="vertexsync logo">
+  <polygon points="18,72 44,22 94,30 103,84 50,101" fill="#14b8a6" fill-opacity="0.15" stroke="#14b8a6" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="94" cy="30" r="15" fill="none" stroke="#8b949e" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <circle cx="86" cy="23" r="4" fill="#f78166"/>
+  <circle cx="102" cy="37" r="4" fill="#58a6ff"/>
+  <circle cx="94" cy="30" r="6" fill="#14b8a6" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="18" cy="72" r="5" fill="#14b8a6"/>
+  <circle cx="44" cy="22" r="5" fill="#14b8a6"/>
+  <circle cx="103" cy="84" r="5" fill="#14b8a6"/>
+  <circle cx="50" cy="101" r="5" fill="#14b8a6"/>
+</svg>
