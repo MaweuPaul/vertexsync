@@ -1,3 +1,5 @@
+<div align="center">
+
 # vertexsync
 
 **Geometry-aware version control for survey data.**
@@ -7,7 +9,9 @@ vertexsync merges edits to GeoPackage layers one vertex at a time, not one featu
 [![ci](https://github.com/MaweuPaul/vertexsync/actions/workflows/ci.yml/badge.svg)](https://github.com/MaweuPaul/vertexsync/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Status: early development.** The architecture and package layout are in place. The implementation is in progress; see [Roadmap](#roadmap).
+**Status: early development.** The architecture and package layout are in place. The implementation is in progress; see [Roadmap](#roadmap).
+
+</div>
 
 ---
 
