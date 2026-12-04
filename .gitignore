@@ -1,0 +1,18 @@
+# Build output
+/gvc
+/gvc.exe
+*.test
+*.out
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Scratch GeoPackages (keep fixtures in testdata/)
+*.gpkg-wal
+*.gpkg-shm
+/out/
+
+# Local assistant notes
+CLAUDE.md
