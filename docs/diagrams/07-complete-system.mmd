@@ -1,0 +1,58 @@
+flowchart LR
+  subgraph IN[Inputs]
+    B[(base.gpkg)]
+    O[(ours.gpkg)]
+    T[(theirs.gpkg)]
+  end
+
+  subgraph GVC[gvc engine - Go, single static binary]
+    direction TB
+    RD[gpkg: read layers<br/>GPKG blob to WKB to geom]
+    SC{schema and CRS match?}
+    FD[diff: join on gvc_id<br/>unchanged / modified / added / deleted]
+    VD[diff: vertex edit scripts<br/>keep / move / insert / delete<br/>tol = k * sqrt of acc_a² + acc_b²]
+    MG[merge: feature, attribute, vertex<br/>3-way rules]
+    TP[topology: propagate shared corners]
+    VL[validate: closed rings,<br/>no self-intersection, holes inside]
+    WR[gpkg: copy base as template,<br/>replace rows in one transaction]
+    RD --> SC
+    SC -- yes --> FD --> VD --> MG --> TP --> VL --> WR
+  end
+
+  subgraph OUT[Outputs]
+    M[(merged.gpkg)]
+    C[/conflicts.json<br/>typed, per vertex/]
+  end
+
+  subgraph PLUG[QGIS plugin - Python]
+    direction TB
+    PD[pick files, run gvc merge]
+    PM[show conflicts on map]
+    PR[user picks ours / theirs / base]
+    PD --> PM --> PR
+  end
+
+  subgraph EV[Evaluation - Python]
+    direction TB
+    GEN[generator: real parcels +<br/>synthetic edits + noise + truth]
+    RUN[run each system]
+    MET[metrics: auto-merge rate,<br/>false conflicts, wrong merges, speed]
+    GEN --> RUN --> MET
+  end
+
+  GD[Geodiff]
+  KT[Kart]
+
+  B & O & T --> RD
+  SC -- no --> X[schema conflict<br/>exit 2]
+  WR --> M & C
+  MG -. move_move, move_delete,<br/>insert_insert, attr_attr,<br/>feature_delete_edit .-> C
+  TP -. topology .-> C
+  VL -. invalid_result .-> C
+
+  PD -- gvc merge --> GVC
+  C --> PM
+  PR -- writes resolved,<br/>runs gvc resolve --> RS[gvc resolve]
+  RS --> M
+
+  RUN --> GVC & GD & KT

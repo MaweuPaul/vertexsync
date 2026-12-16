@@ -1,8 +1,14 @@
 flowchart TD
-  R[Read 3 GeoPackages<br/>gpkg] --> F[Match features by stable ID<br/>diff]
-  F --> A[Per feature: added / deleted / changed]
-  A --> VX[Match vertices within tolerance<br/>diff]
+  R[Read 3 GeoPackages<br/>gpkg] --> SC{Same schema and CRS?}
+  SC -- no --> X[schema conflict, exit 2]
+  SC -- yes --> F[Join features on gvc_id<br/>diff]
+  F --> A[Classify per side: unchanged / modified / added / deleted]
+  A --> VX[Vertex edit scripts within tolerance<br/>diff]
   VX --> MG[3-way merge per attribute and vertex<br/>merge]
-  MG --> TP[Fix shared boundaries<br/>topology]
-  TP --> VL[Check closed rings, no self-intersection<br/>validate]
+  MG --> TP[Propagate shared-corner moves<br/>topology]
+  TP --> VL[Check rings and self-intersection<br/>validate]
   VL --> W[Write merged.gpkg + conflicts.json<br/>gpkg]
+  MG -. conflicts .-> CJ[(conflicts)]
+  TP -. topology .-> CJ
+  VL -. invalid_result .-> CJ
+  CJ --> W

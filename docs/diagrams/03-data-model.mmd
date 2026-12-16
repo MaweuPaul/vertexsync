@@ -1,11 +1,21 @@
 classDiagram
+  class Geometry {
+    <<interface>>
+  }
   class Point { X float64; Y float64 }
   class LineString { Points []Point }
   class Polygon { Rings []LineString }
-  class Feature { ID string; Geom Polygon; Attrs map; Accuracy []float64 }
-  class Layer { Name string; Features map~ID~Feature }
-  class Conflict { Kind; FeatureID; VertexIndex; Base; Ours; Theirs }
+  class MultiPolygon { Polygons []Polygon }
+  class Feature { ID string; Geom Geometry; Attrs map; Accuracy optional }
+  class Layer { Name string; SrsID int; Schema []Column; Features map~ID~Feature }
+  class Conflict { ID int; Layer string; Kind string; FeatureID string; Ring int; Vertex int; Base; Ours; Theirs; Tolerance float64; Resolved }
+  Geometry <|.. Point
+  Geometry <|.. LineString
+  Geometry <|.. Polygon
+  Geometry <|.. MultiPolygon
+  MultiPolygon *-- Polygon
   Polygon *-- LineString
   LineString *-- Point
-  Feature --> Polygon
+  Feature --> Geometry
   Layer *-- Feature
+  Conflict ..> Feature : refers to

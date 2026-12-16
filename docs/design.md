@@ -1,6 +1,6 @@
 # vertexsync system design
 
-Status: draft, 2026-12-16. **OPEN** marks decisions still to be made. Diagrams are in `diagrams/` (PNG plus Mermaid source).
+Status: draft, 2026-12-16. **OPEN** marks decisions still to be made. Diagrams are Mermaid and render on GitHub; sources are also in `diagrams/`.
 
 ## 1. Goals and non-goals
 
@@ -31,13 +31,96 @@ Status: draft, 2026-12-16. **OPEN** marks decisions still to be made. Diagrams a
 
 ## 3. System context
 
-![system context](diagrams/01-system-context.png)
+```mermaid
+flowchart LR
+  B[base.gpkg] --> E
+  O[ours.gpkg] --> E
+  T[theirs.gpkg] --> E
+  E[Go engine<br/>gvc] --> M[merged.gpkg]
+  E --> C[conflicts.json]
+  P[QGIS plugin<br/>Python] -- runs CLI --> E
+  C --> P
+  V[Evaluation<br/>Python] -- same edits --> E & G[Geodiff] & K[Kart]
+```
 
 Three consumers sit on one engine: the `gvc` CLI, the QGIS plugin (which shells out to the CLI) and the evaluation harness (which runs vertexsync, Geodiff and Kart on the same inputs).
 
+### 3.1 Complete system
+
+Every component, the merge pipeline inside the engine, where each conflict kind comes from, and the resolve loop.
+
+```mermaid
+flowchart LR
+  subgraph IN[Inputs]
+    B[(base.gpkg)]
+    O[(ours.gpkg)]
+    T[(theirs.gpkg)]
+  end
+
+  subgraph GVC[gvc engine - Go, single static binary]
+    direction TB
+    RD[gpkg: read layers<br/>GPKG blob to WKB to geom]
+    SC{schema and CRS match?}
+    FD[diff: join on gvc_id<br/>unchanged / modified / added / deleted]
+    VD[diff: vertex edit scripts<br/>keep / move / insert / delete<br/>tol = k * sqrt of acc_a² + acc_b²]
+    MG[merge: feature, attribute, vertex<br/>3-way rules]
+    TP[topology: propagate shared corners]
+    VL[validate: closed rings,<br/>no self-intersection, holes inside]
+    WR[gpkg: copy base as template,<br/>replace rows in one transaction]
+    RD --> SC
+    SC -- yes --> FD --> VD --> MG --> TP --> VL --> WR
+  end
+
+  subgraph OUT[Outputs]
+    M[(merged.gpkg)]
+    C[/conflicts.json<br/>typed, per vertex/]
+  end
+
+  subgraph PLUG[QGIS plugin - Python]
+    direction TB
+    PD[pick files, run gvc merge]
+    PM[show conflicts on map]
+    PR[user picks ours / theirs / base]
+    PD --> PM --> PR
+  end
+
+  subgraph EV[Evaluation - Python]
+    direction TB
+    GEN[generator: real parcels +<br/>synthetic edits + noise + truth]
+    RUN[run each system]
+    MET[metrics: auto-merge rate,<br/>false conflicts, wrong merges, speed]
+    GEN --> RUN --> MET
+  end
+
+  GD[Geodiff]
+  KT[Kart]
+
+  B & O & T --> RD
+  SC -- no --> X[schema conflict<br/>exit 2]
+  WR --> M & C
+  MG -. move_move, move_delete,<br/>insert_insert, attr_attr,<br/>feature_delete_edit .-> C
+  TP -. topology .-> C
+  VL -. invalid_result .-> C
+
+  PD -- gvc merge --> GVC
+  C --> PM
+  PR -- writes resolved,<br/>runs gvc resolve --> RS[gvc resolve]
+  RS --> M
+
+  RUN --> GVC & GD & KT
+```
+
 ## 4. Package architecture
 
-![package dependencies](diagrams/02-package-deps.png)
+```mermaid
+flowchart TD
+  cmd[cmd/gvc] --> gpkg & merge & topology & validate
+  merge --> diff & geom
+  diff --> geom
+  topology --> geom
+  validate --> geom
+  gpkg --> geom
+```
 
 | Package | Responsibility | Depends on |
 |---|---|---|
@@ -55,7 +138,29 @@ Rules: dependencies point one way; only `gpkg` and `cmd/gvc` touch the filesyste
 
 ## 5. Data model
 
-![data model](diagrams/03-data-model.png)
+```mermaid
+classDiagram
+  class Geometry {
+    <<interface>>
+  }
+  class Point { X float64; Y float64 }
+  class LineString { Points []Point }
+  class Polygon { Rings []LineString }
+  class MultiPolygon { Polygons []Polygon }
+  class Feature { ID string; Geom Geometry; Attrs map; Accuracy optional }
+  class Layer { Name string; SrsID int; Schema []Column; Features map~ID~Feature }
+  class Conflict { ID int; Layer string; Kind string; FeatureID string; Ring int; Vertex int; Base; Ours; Theirs; Tolerance float64; Resolved }
+  Geometry <|.. Point
+  Geometry <|.. LineString
+  Geometry <|.. Polygon
+  Geometry <|.. MultiPolygon
+  MultiPolygon *-- Polygon
+  Polygon *-- LineString
+  LineString *-- Point
+  Feature --> Geometry
+  Layer *-- Feature
+  Conflict ..> Feature : refers to
+```
 
 - A `Layer` holds `Features` keyed by stable ID, plus its schema (column names and types) and CRS (`srs_id`).
 - A `Feature` holds an ID, a geometry, an attribute map, and optional per-vertex accuracy.
@@ -104,12 +209,28 @@ For one ring in base and the same ring on one side, produce an **edit script**: 
 - If either accuracy is missing, use `--tolerance` (fixed fallback).
 - A change smaller than `tol` between base and a side is **noise**, not an edit.
 - **OPEN:** value of k; fallback default; whether a floor (e.g. 1 mm) is needed for float noise.
+- **OPEN:** what "accuracy" means. If `acc` is 1σ per axis, the distance between two observations follows a Rayleigh distribution and 95% needs k ≈ 2.45, not 2. If `acc` is already a 95% figure (as in NGS-92 or many receiver exports), k ≈ 1. Receivers also report HRMS or CEP. Fix one definition and convert on import.
 
 The thesis experiment compares this rule to a fixed tolerance on false-conflict rate.
 
 ## 9. Merge (`merge`)
 
-![merge pipeline](diagrams/04-merge-pipeline.png)
+```mermaid
+flowchart TD
+  R[Read 3 GeoPackages<br/>gpkg] --> SC{Same schema and CRS?}
+  SC -- no --> X[schema conflict, exit 2]
+  SC -- yes --> F[Join features on gvc_id<br/>diff]
+  F --> A[Classify per side: unchanged / modified / added / deleted]
+  A --> VX[Vertex edit scripts within tolerance<br/>diff]
+  VX --> MG[3-way merge per attribute and vertex<br/>merge]
+  MG --> TP[Propagate shared-corner moves<br/>topology]
+  TP --> VL[Check rings and self-intersection<br/>validate]
+  VL --> W[Write merged.gpkg + conflicts.json<br/>gpkg]
+  MG -. conflicts .-> CJ[(conflicts)]
+  TP -. topology .-> CJ
+  VL -. invalid_result .-> CJ
+  CJ --> W
+```
 
 ### 9.1 Feature level
 
@@ -126,7 +247,19 @@ Per column, like Git per line: one side changed → take it; both changed to equ
 
 ### 9.3 Vertex level
 
-![vertex merge decision](diagrams/05-vertex-merge-decision.png)
+This diagram covers moves only; deletes and inserts follow the bullets below it.
+
+```mermaid
+flowchart TD
+  S{Ours vs base?} -- same --> T1{Theirs vs base?}
+  T1 -- same --> K[Keep base]
+  T1 -- changed --> TH[Take theirs]
+  S -- changed --> T2{Theirs vs base?}
+  T2 -- same --> OU[Take ours]
+  T2 -- changed --> EQ{Ours ≈ theirs<br/>within tolerance?}
+  EQ -- yes --> OU2[Take either, no conflict]
+  EQ -- no --> CF[Conflict]
+```
 
 Combine the two edit scripts against base:
 - Edits on different base vertices or segments are applied together.
@@ -199,7 +332,26 @@ Logs go through `slog` to stderr; machine output goes only to stdout or files.
 
 ## 14. QGIS plugin (`plugin/`)
 
-![plugin flow](diagrams/06-plugin-sequence.png)
+```mermaid
+sequenceDiagram
+  actor U as Surveyor
+  participant P as QGIS plugin
+  participant G as gvc CLI
+  participant F as GeoPackage files
+  U->>P: Merge base / ours / theirs
+  P->>G: gvc merge base ours theirs -o merged.gpkg --conflicts c.json
+  G->>F: read 3 versions
+  G->>F: write merged.gpkg + c.json
+  G-->>P: exit code (0 clean, 1 conflicts, 2 error)
+  P->>F: load merged.gpkg and c.json
+  P-->>U: show conflicts on map
+  U->>P: pick ours / theirs / base per conflict
+  P->>F: write "resolved" into c.json
+  P->>G: gvc resolve merged.gpkg c.json
+  G->>F: apply resolutions to merged.gpkg
+  G-->>P: exit code
+  P-->>U: reload merged layer
+```
 
 - Dialog to pick base/ours/theirs and an output path; runs `gvc merge` as a subprocess.
 - Loads the merged layer and a memory layer of conflict points, styled by kind.
@@ -241,7 +393,7 @@ Logs go through `slog` to stderr; machine output goes only to stdout or files.
 
 1. Feature identity column (`gvc_id` UUID).
 2. Accuracy storage (column, side table or M).
-3. Tolerance constant k, fallback and floor.
+3. Tolerance constant k, fallback and floor, and which accuracy measure (1σ, HRMS, 95%) is stored.
 4. Vertex alignment algorithm and the move vs delete + insert threshold.
 5. Which position wins when both moves agree.
 6. `conflicts.json` schema.
@@ -267,6 +419,5 @@ Logs go through `slog` to stderr; machine output goes only to stdout or files.
 
 ## 21. Pick up here
 
-- Stage 1: make `TestDecodeCoordShortInput` pass, then WKB with the byte-order flag, tested against bytes from a real `.gpkg` in `testdata/`.
-- Commit `geom/` once the tests are green.
+- Stage 1: `DecodeCoord` now rejects short input. Restore exact-byte tests (encode and decode against known bytes) and the short-input test, then WKB with the byte-order flag, tested against bytes from a real `.gpkg` in `testdata/`.
 - Settle open decisions 1–3 and 6 before stage 3.

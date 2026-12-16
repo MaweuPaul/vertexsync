@@ -4,11 +4,15 @@ sequenceDiagram
   participant G as gvc CLI
   participant F as GeoPackage files
   U->>P: Merge base / ours / theirs
-  P->>G: gvc merge base ours theirs -o merged.gpkg
+  P->>G: gvc merge base ours theirs -o merged.gpkg --conflicts c.json
   G->>F: read 3 versions
-  G->>F: write merged.gpkg + conflicts.json
-  G-->>P: exit code
-  P->>F: load conflicts.json
+  G->>F: write merged.gpkg + c.json
+  G-->>P: exit code (0 clean, 1 conflicts, 2 error)
+  P->>F: load merged.gpkg and c.json
   P-->>U: show conflicts on map
-  U->>P: pick ours / theirs per conflict
-  P->>F: apply choices to merged.gpkg
+  U->>P: pick ours / theirs / base per conflict
+  P->>F: write "resolved" into c.json
+  P->>G: gvc resolve merged.gpkg c.json
+  G->>F: apply resolutions to merged.gpkg
+  G-->>P: exit code
+  P-->>U: reload merged layer
