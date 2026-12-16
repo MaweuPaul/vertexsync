@@ -12,7 +12,7 @@ Status: draft, 2026-12-16. **OPEN** marks decisions still to be made. Diagrams a
 - Measurably fewer false conflicts than Geodiff and Kart on the same edits (the thesis claim).
 
 **Non-goals (for now)**
-- Hosting, sync servers or user accounts. vertexsync only merges files it is given.
+- Hosting, sync servers or user accounts in the core engine. The engine only merges what it is given; the optional sync service (section 16) is a separate layer on top.
 - Full Git-like history. There is no commit graph, only base/ours/theirs.
 - Raster data, curved geometries, 3D topology.
 - Coordinate reprojection. All three inputs must share one CRS.
@@ -366,7 +366,29 @@ sequenceDiagram
 - **Ground truth:** expected merged geometry per scenario, written by the generator and spot-checked by hand.
 - **Output:** CSV of results and plots for the thesis. Stage 0 (manual Mergin Maps test) gives the first real conflict file as a reference.
 
-## 16. Errors and edge cases
+## 16. Sync service (stage 10)
+
+An HTTP service that stores layer versions and runs merges server-side, so surveyors upload edits instead of passing files around. It calls the same `merge` package as the CLI; no merge logic lives in the service.
+
+- **Packages:** `server` (handlers, storage interface) and `cmd/gvcd` (binary, config, wiring). Storage sits behind an interface so handlers are testable without a database.
+- **Stack:** Go `net/http`, PostgreSQL with PostGIS, versioned SQL migrations, `slog`, timeouts and graceful shutdown, Docker Compose for app and database.
+- **Resources:** project → layer → version (immutable snapshot of a layer) → merge request (base, ours, theirs versions) → conflicts.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /projects` | Create a project |
+| `POST /projects/{id}/layers/{layer}/versions` | Upload a version (GeoPackage) |
+| `GET /projects/{id}/layers/{layer}/versions/{v}` | Download a version |
+| `POST /projects/{id}/merges` | Merge ours and theirs against base; returns merge ID and status |
+| `GET /merges/{id}/conflicts` | List conflicts (same shape as `conflicts.json`) |
+| `PUT /merges/{id}/conflicts/{cid}` | Resolve one conflict |
+| `POST /merges/{id}/commit` | Apply resolutions and store the merged layer as a new version |
+
+- **Auth:** bearer tokens per user; a user can read and write only projects they belong to.
+- **Testing:** handler tests against a fake store; integration tests against a real PostGIS in Docker; the same golden scenarios as section 18.
+- **OPEN:** store geometries as PostGIS rows or keep each version as a GeoPackage blob; sync or async merge for large layers; whether the QGIS plugin calls this API, the CLI, or both (decide before stage 8).
+
+## 17. Errors and edge cases
 
 - Different CRS or schema across inputs → `schema` conflict, exit 2 unless `--force`.
 - Feature missing `gvc_id` in base → error suggesting `gvc init`.
@@ -374,7 +396,7 @@ sequenceDiagram
 - Empty or NULL geometry → attribute merge only.
 - Z and M values come from the winning side; they are not merged separately in v1.
 
-## 17. Testing strategy
+## 18. Testing strategy
 
 - Table-driven unit tests per package; core packages need no files.
 - `geom`: encode/decode against bytes taken from real `.gpkg` files in `testdata/`, both byte orders.
@@ -383,13 +405,13 @@ sequenceDiagram
 - Property tests: `merge(base, x, base) == x`; swapping ours and theirs gives the same geometry.
 - CI: `go vet`, `go test -race`; benchmark before any performance claim.
 
-## 18. Performance targets (initial guesses)
+## 19. Performance targets (initial guesses)
 
 - 10,000 parcels with about 20 vertices each merged in under 5 s on a laptop.
 - Feature join is O(n) with maps; vertex alignment O(m²) per ring is fine at these sizes.
 - **OPEN:** spatial index for topology once layers exceed about 50k features.
 
-## 19. Open decisions (summary)
+## 20. Open decisions (summary)
 
 1. Feature identity column (`gvc_id` UUID).
 2. Accuracy storage (column, side table or M).
@@ -400,9 +422,10 @@ sequenceDiagram
 7. Topology scope for v1.
 8. Ring orientation enforcement.
 9. SQLite driver.
-10. How the plugin finds the `gvc` binary.
+10. How the plugin finds the `gvc` binary, or whether it calls the sync service instead.
+11. Sync service storage (PostGIS rows or GeoPackage blobs) and sync vs async merges.
 
-## 20. Roadmap
+## 21. Roadmap
 
 | Stage | Deliverable | Done when |
 |---|---|---|
@@ -416,8 +439,9 @@ sequenceDiagram
 | 7 | CLI | Commands in section 13 with exit codes |
 | 8 | QGIS plugin | Conflicts shown and resolved on the map |
 | 9 | Evaluation | Results table vs Geodiff and Kart |
+| 10 | Sync service | Endpoints in section 16 pass integration tests against PostGIS; runs with Docker Compose |
 
-## 21. Pick up here
+## 22. Pick up here
 
 - Stage 1: `DecodeCoord` now rejects short input. Restore exact-byte tests (encode and decode against known bytes) and the short-input test, then WKB with the byte-order flag, tested against bytes from a real `.gpkg` in `testdata/`.
 - Settle open decisions 1–3 and 6 before stage 3.

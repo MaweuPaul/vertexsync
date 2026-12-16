@@ -102,6 +102,7 @@ gvc merge base.gpkg ours.gpkg theirs.gpkg -o merged.gpkg
 - [ ] `gvc` command-line interface
 - [ ] QGIS plugin
 - [ ] Evaluation against Geodiff and Kart: auto-merge rate, correctness and speed
+- [ ] Sync service: HTTP API with PostGIS storage for uploading versions, running merges and resolving conflicts
 
 ## Building from source
 
