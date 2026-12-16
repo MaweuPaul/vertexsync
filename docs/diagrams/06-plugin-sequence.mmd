@@ -1,0 +1,14 @@
+sequenceDiagram
+  actor U as Surveyor
+  participant P as QGIS plugin
+  participant G as gvc CLI
+  participant F as GeoPackage files
+  U->>P: Merge base / ours / theirs
+  P->>G: gvc merge base ours theirs -o merged.gpkg
+  G->>F: read 3 versions
+  G->>F: write merged.gpkg + conflicts.json
+  G-->>P: exit code
+  P->>F: load conflicts.json
+  P-->>U: show conflicts on map
+  U->>P: pick ours / theirs per conflict
+  P->>F: apply choices to merged.gpkg

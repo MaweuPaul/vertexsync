@@ -1,0 +1,9 @@
+flowchart TD
+  S{Ours vs base?} -- same --> T1{Theirs vs base?}
+  T1 -- same --> K[Keep base]
+  T1 -- changed --> TH[Take theirs]
+  S -- changed --> T2{Theirs vs base?}
+  T2 -- same --> OU[Take ours]
+  T2 -- changed --> EQ{Ours ≈ theirs<br/>within tolerance?}
+  EQ -- yes --> OU2[Take either, no conflict]
+  EQ -- no --> CF[Conflict]

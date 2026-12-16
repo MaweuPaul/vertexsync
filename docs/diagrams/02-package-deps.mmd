@@ -1,0 +1,7 @@
+flowchart TD
+  cmd[cmd/gvc] --> merge & gpkg & validate
+  merge --> diff & topology
+  diff --> geom
+  topology --> geom
+  validate --> geom
+  gpkg --> geom

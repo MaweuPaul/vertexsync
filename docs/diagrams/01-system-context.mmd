@@ -1,0 +1,9 @@
+flowchart LR
+  B[base.gpkg] --> E
+  O[ours.gpkg] --> E
+  T[theirs.gpkg] --> E
+  E[Go engine<br/>gvc] --> M[merged.gpkg]
+  E --> C[conflicts.json]
+  P[QGIS plugin<br/>Python] -- runs CLI --> E
+  C --> P
+  V[Evaluation<br/>Python] -- same edits --> E & G[Geodiff] & K[Kart]

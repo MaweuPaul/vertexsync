@@ -1,0 +1,8 @@
+flowchart TD
+  R[Read 3 GeoPackages<br/>gpkg] --> F[Match features by stable ID<br/>diff]
+  F --> A[Per feature: added / deleted / changed]
+  A --> VX[Match vertices within tolerance<br/>diff]
+  VX --> MG[3-way merge per attribute and vertex<br/>merge]
+  MG --> TP[Fix shared boundaries<br/>topology]
+  TP --> VL[Check closed rings, no self-intersection<br/>validate]
+  VL --> W[Write merged.gpkg + conflicts.json<br/>gpkg]
