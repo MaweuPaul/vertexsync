@@ -6,15 +6,19 @@ import (
 	"math"
 )
 
-const wkbPoint = 1
+const (
+	wkbPoint      = 1
+	wkbLineString = 2
+	wkbPolygon    = 3
+)
 
-// DecodeWKB decodes a 2D WKB Point in either byte order.
-func DecodeWKB(data []byte) (Point, error) {
+// DecodeWKB decodes a 2D WKB Point, LineString or Polygon in either byte order.
+func DecodeWKB(data []byte) (Geometry, error) {
 	r := &reader{data: data}
 
 	order := r.byte()
 	if r.err != nil {
-		return Point{}, r.err
+		return nil, r.err
 	}
 	switch order {
 	case 0:
@@ -22,25 +26,33 @@ func DecodeWKB(data []byte) (Point, error) {
 	case 1:
 		r.order = binary.LittleEndian
 	default:
-		return Point{}, fmt.Errorf("geom: invalid WKB byte order %d", order)
+		return nil, fmt.Errorf("geom: invalid WKB byte order %d", order)
 	}
 
 	typ := r.uint32()
 	if r.err != nil {
-		return Point{}, r.err
-	}
-	if typ != wkbPoint {
-		return Point{}, fmt.Errorf("geom: unsupported WKB geometry type %d", typ)
+		return nil, r.err
 	}
 
-	p := r.readPoint()
+	var g Geometry
+	switch typ {
+	case wkbPoint:
+		g = r.readPoint()
+	case wkbLineString:
+		g = r.readLineString()
+	case wkbPolygon:
+		g = r.readPolygon()
+	default:
+		return nil, fmt.Errorf("geom: unsupported WKB geometry type %d", typ)
+	}
+
 	if r.err != nil {
-		return Point{}, r.err
+		return nil, r.err
 	}
 	if r.off != len(data) {
-		return Point{}, fmt.Errorf("geom: %d unexpected bytes after WKB geometry", len(data)-r.off)
+		return nil, fmt.Errorf("geom: %d unexpected bytes after WKB geometry", len(data)-r.off)
 	}
-	return p, nil
+	return g, nil
 }
 
 func (r *reader) readPoint() Point {

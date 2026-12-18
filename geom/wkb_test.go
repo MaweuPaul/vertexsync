@@ -3,6 +3,7 @@ package geom
 import (
 	"encoding/binary"
 	"encoding/hex"
+	"reflect"
 	"testing"
 )
 
@@ -28,11 +29,42 @@ func TestDecodeWKBPoint(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			g, err := DecodeWKB(mustHex(t, tc.hex))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, ok := g.(Point)
+			if !ok {
+				t.Fatalf("got %T, want Point", g)
+			}
+			if p != tc.want {
+				t.Errorf("DecodeWKB = %+v, want %+v", p, tc.want)
+			}
+		})
+	}
+}
+
+func TestDecodeWKBTypes(t *testing.T) {
+	tests := []struct {
+		name string
+		hex  string
+		want Geometry
+	}{
+		{"linestring", "01020000000300000000000000000000000000000000000000000000000000F03F000000000000E03FB29DEF27C39E1341EC51B8E687D66241",
+			LineString{Points: []Point{{0, 0}, {1, 0.5}, {321456.789, 9876543.21}}}},
+		{"polygon with hole", "0000000003000000020000000500000000000000000000000000000000402400000000000000000000000000004024000000000000402400000000000000000000000000004024000000000000000000000000000000000000000000000000000440000000000000004000000000000000401000000000000040000000000000004010000000000000401000000000000040000000000000004000000000000000",
+			Polygon{Rings: []LineString{
+				{Points: []Point{{0, 0}, {10, 0}, {10, 10}, {0, 10}, {0, 0}}},
+				{Points: []Point{{2, 2}, {4, 2}, {4, 4}, {2, 2}}},
+			}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			got, err := DecodeWKB(mustHex(t, tc.hex))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != tc.want {
+			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("DecodeWKB = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -47,7 +79,8 @@ func TestDecodeWKBErrors(t *testing.T) {
 		{"empty", ""},
 		{"bad byte order", "0201000000000000000000F03F000000000000E03F"},
 		{"type missing", "0101"},
-		{"linestring not supported yet", "010200000000000000"},
+		{"multipoint not supported", "010400000000000000"},
+		{"linestring trailing byte", "01020000000000000000"},
 		{"point z not supported", "01E9030000000000000000F03F000000000000F03F0000000000000040"},
 		{"y truncated", "0101000000000000000000F03F000000000000E0"},
 		{"trailing byte", "0101000000000000000000F03F000000000000E03F00"},

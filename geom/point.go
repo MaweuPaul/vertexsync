@@ -6,6 +6,11 @@ import (
 	"math"
 )
 
+// Geometry is a Point, LineString or Polygon.
+type Geometry interface {
+	isGeometry()
+}
+
 type Point struct {
 	X float64
 	Y float64
@@ -18,6 +23,10 @@ type LineString struct {
 type Polygon struct {
 	Rings []LineString
 }
+
+func (Point) isGeometry()      {}
+func (LineString) isGeometry() {}
+func (Polygon) isGeometry()    {}
 
 // EncodeCoords encodes X then Y as float64 values in the given byte order.
 func EncodeCoords(p Point, order binary.ByteOrder) []byte {
