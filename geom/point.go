@@ -19,22 +19,23 @@ type Polygon struct {
 	Rings []LineString
 }
 
-// EncodeCoords encodes X and Y as big-endian float64 values.
-func EncodeCoords(p Point) []byte {
-	byte1, byte2 := EncodeCoord(p.X), EncodeCoord(p.Y)
-
-	return append(byte1, byte2...)
+// EncodeCoords encodes X then Y as float64 values in the given byte order.
+func EncodeCoords(p Point, order binary.ByteOrder) []byte {
+	x, y := EncodeCoord(p.X, order), EncodeCoord(p.Y, order)
+	return append(x, y...)
 }
 
-func EncodeCoord(value float64) []byte {
+// EncodeCoord encodes value as 8 bytes in the given byte order.
+func EncodeCoord(value float64, order binary.ByteOrder) []byte {
 	buf := make([]byte, 8)
-	binary.BigEndian.PutUint64(buf, math.Float64bits(value))
+	order.PutUint64(buf, math.Float64bits(value))
 	return buf
 }
 
-func DecodeCoord(data []byte) (float64, error) {
+// DecodeCoord decodes the first 8 bytes of data as a float64 in the given byte order.
+func DecodeCoord(data []byte, order binary.ByteOrder) (float64, error) {
 	if len(data) < 8 {
 		return 0, errors.New("DecodeCoord: need 8 bytes")
 	}
-	return math.Float64frombits(binary.BigEndian.Uint64(data)), nil
+	return math.Float64frombits(order.Uint64(data)), nil
 }
