@@ -263,7 +263,6 @@ func TestReaderErrorIsSticky(t *testing.T) {
 }
 
 func TestReaderSequence(t *testing.T) {
-	// byte 0x01, uint32 1, float64 0.5, each in the reader's byte order.
 	tests := []struct {
 		name  string
 		order binary.ByteOrder

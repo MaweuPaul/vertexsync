@@ -83,7 +83,6 @@ func (r *reader) readPolygon() Polygon {
 	if r.err != nil {
 		return Polygon{}
 	}
-	// Each ring needs at least its 4-byte point count.
 	if remaining := len(r.data) - r.off; uint64(n)*4 > uint64(remaining) {
 		r.err = fmt.Errorf("geom: polygon has %d rings but only %d bytes remain", n, remaining)
 		return Polygon{}
