@@ -1,6 +1,7 @@
 package geom
 
 import (
+	"bytes"
 	"reflect"
 	"strings"
 	"testing"
@@ -27,6 +28,45 @@ func TestDecodeGPKGParcel(t *testing.T) {
 	}}}}
 	if !reflect.DeepEqual(g, want) {
 		t.Errorf("DecodeGPKG = %+v, want %+v", g, want)
+	}
+}
+
+// Blobs written by GDAL 3.12.4 through pyogrio, layer CRS EPSG:21037.
+func TestEncodeGPKG(t *testing.T) {
+	tests := []struct {
+		name string
+		g    Geometry
+		hex  string
+	}{
+		{"point", Point{X: 321456.789, Y: 9876543.21},
+			"475000012D5200000101000000B29DEF27C39E1341EC51B8E687D66241"},
+		{"linestring", LineString{Points: []Point{{0, 0}, {1, 0.5}, {321456.789, 9876543.21}}},
+			"475000032D5200000000000000000000B29DEF27C39E13410000000000000000EC51B8E687D6624101020000000300000000000000000000000000000000000000000000000000F03F000000000000E03FB29DEF27C39E1341EC51B8E687D66241"},
+		{"polygon with hole", Polygon{Rings: []LineString{
+			{Points: []Point{{0, 0}, {10, 0}, {10, 10}, {0, 10}, {0, 0}}},
+			{Points: []Point{{2, 2}, {4, 2}, {4, 4}, {2, 2}}},
+		}}, "475000032D52000000000000000000000000000000002440000000000000000000000000000024400103000000020000000500000000000000000000000000000000000000000000000000244000000000000000000000000000002440000000000000244000000000000000000000000000002440000000000000000000000000000000000400000000000000000000400000000000000040000000000000104000000000000000400000000000001040000000000000104000000000000000400000000000000040"},
+		{"empty polygon", Polygon{}, "475000112D520000010300000000000000"},
+		{"empty linestring", LineString{}, "475000112D520000010200000000000000"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			want := mustHex(t, tc.hex)
+			if got := EncodeGPKG(tc.g, 21037); !bytes.Equal(got, want) {
+				t.Errorf("EncodeGPKG =\n% x\nwant\n% x", got, want)
+			}
+		})
+	}
+}
+
+func TestGPKGRoundTripParcel(t *testing.T) {
+	want := mustHex(t, parcelBlob)
+	g, srsID, err := DecodeGPKG(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := EncodeGPKG(g, srsID); !bytes.Equal(got, want) {
+		t.Errorf("round trip =\n% x\nwant\n% x", got, want)
 	}
 }
 

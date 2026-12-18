@@ -93,7 +93,7 @@ gvc merge base.gpkg ours.gpkg theirs.gpkg -o merged.gpkg
 ## Roadmap
 
 - [x] Project structure
-- [ ] Geometry types and WKB, tested against real GeoPackage bytes
+- [x] Geometry types and WKB, tested against real GeoPackage bytes
 - [ ] GeoPackage reading and writing
 - [ ] Feature-level diff
 - [ ] Vertex-level diff with tolerance

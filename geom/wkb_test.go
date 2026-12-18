@@ -1,6 +1,7 @@
 package geom
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"reflect"
@@ -66,6 +67,41 @@ func TestDecodeWKBTypes(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("DecodeWKB = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEncodeWKB(t *testing.T) {
+	tests := []struct {
+		name string
+		g    Geometry
+		hex  string
+	}{
+		{"point", Point{X: 321456.789, Y: 9876543.21},
+			"0101000000B29DEF27C39E1341EC51B8E687D66241"},
+		{"linestring", LineString{Points: []Point{{0, 0}, {1, 0.5}, {321456.789, 9876543.21}}},
+			"01020000000300000000000000000000000000000000000000000000000000F03F000000000000E03FB29DEF27C39E1341EC51B8E687D66241"},
+		{"empty linestring", LineString{}, "010200000000000000"},
+		{"polygon with hole", Polygon{Rings: []LineString{
+			{Points: []Point{{0, 0}, {10, 0}, {10, 10}, {0, 10}, {0, 0}}},
+			{Points: []Point{{2, 2}, {4, 2}, {4, 4}, {2, 2}}},
+		}}, "0103000000020000000500000000000000000000000000000000000000000000000000244000000000000000000000000000002440000000000000244000000000000000000000000000002440000000000000000000000000000000000400000000000000000000400000000000000040000000000000104000000000000000400000000000001040000000000000104000000000000000400000000000000040"},
+		{"empty polygon", Polygon{}, "010300000000000000"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			want := mustHex(t, tc.hex)
+			got := EncodeWKB(tc.g)
+			if !bytes.Equal(got, want) {
+				t.Errorf("EncodeWKB =\n% x\nwant\n% x", got, want)
+			}
+			back, err := DecodeWKB(got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(EncodeWKB(back), want) {
+				t.Error("decode then encode changed the bytes")
 			}
 		})
 	}

@@ -55,6 +55,46 @@ func DecodeWKB(data []byte) (Geometry, error) {
 	return g, nil
 }
 
+// EncodeWKB encodes g as little-endian 2D WKB.
+func EncodeWKB(g Geometry) []byte {
+	b := []byte{1}
+	switch g := g.(type) {
+	case Point:
+		b = binary.LittleEndian.AppendUint32(b, wkbPoint)
+		b = appendPoint(b, g)
+	case LineString:
+		b = binary.LittleEndian.AppendUint32(b, wkbLineString)
+		b = appendLineString(b, g)
+	case Polygon:
+		b = binary.LittleEndian.AppendUint32(b, wkbPolygon)
+		b = appendPolygon(b, g)
+	default:
+		panic(fmt.Sprintf("geom: cannot encode %T", g))
+	}
+	return b
+}
+
+func appendPoint(b []byte, p Point) []byte {
+	b = binary.LittleEndian.AppendUint64(b, math.Float64bits(p.X))
+	return binary.LittleEndian.AppendUint64(b, math.Float64bits(p.Y))
+}
+
+func appendLineString(b []byte, ls LineString) []byte {
+	b = binary.LittleEndian.AppendUint32(b, uint32(len(ls.Points)))
+	for _, p := range ls.Points {
+		b = appendPoint(b, p)
+	}
+	return b
+}
+
+func appendPolygon(b []byte, pg Polygon) []byte {
+	b = binary.LittleEndian.AppendUint32(b, uint32(len(pg.Rings)))
+	for _, ring := range pg.Rings {
+		b = appendLineString(b, ring)
+	}
+	return b
+}
+
 func (r *reader) readPoint() Point {
 	x := r.float64()
 	y := r.float64()
