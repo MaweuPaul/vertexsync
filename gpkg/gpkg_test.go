@@ -19,8 +19,12 @@ func TestReadParcel(t *testing.T) {
 	if layer.Name != "parcel" {
 		t.Errorf("Name = %q, want %q", layer.Name, "parcel")
 	}
-	if layer.SrsID != 21037 {
-		t.Errorf("SrsID = %d, want 21037", layer.SrsID)
+	if layer.GeomColumn != "geom" || layer.GeomType != "POLYGON" {
+		t.Errorf("geometry column = %q %q, want \"geom\" \"POLYGON\"", layer.GeomColumn, layer.GeomType)
+	}
+	srs := layer.SRS
+	if srs.ID != 21037 || srs.Organization != "EPSG" || srs.OrgID != 21037 || srs.Name != "Arc 1960 / UTM zone 37S" {
+		t.Errorf("SRS = %d %q %q %d", srs.ID, srs.Name, srs.Organization, srs.OrgID)
 	}
 
 	wantCols := []Column{{Name: "parcel_no", Type: "TEXT"}}

@@ -12,10 +12,21 @@ import (
 
 // Layer is one feature table of a GeoPackage.
 type Layer struct {
-	Name     string
-	SrsID    int32
-	Columns  []Column
-	Features []Feature
+	Name       string
+	GeomColumn string
+	GeomType   string
+	SRS        SRS
+	Columns    []Column
+	Features   []Feature
+}
+
+// SRS is a spatial reference system row from gpkg_spatial_ref_sys.
+type SRS struct {
+	ID           int32
+	Name         string
+	Organization string
+	OrgID        int32
+	Definition   string
 }
 
 // Column is an attribute column, excluding the primary key and geometry.
@@ -31,10 +42,10 @@ type Feature struct {
 	Attrs map[string]any
 }
 
+// Read reads the first feature layer of the GeoPackage at path.
 func Read(path string) (Layer, error) {
-	var name string
+	var name, geomCol, geomType string
 	var srsID int32
-	var geomCol string
 
 	// Read-only, so a mistyped path fails instead of SQLite creating an empty database there.
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
@@ -47,12 +58,23 @@ func Read(path string) (Layer, error) {
 		return Layer{}, fmt.Errorf("gpkg: open %s: %w", path, err)
 	}
 
-	err = db.QueryRow("SELECT table_name, column_name, srs_id FROM gpkg_geometry_columns").Scan(&name, &geomCol, &srsID)
+	err = db.QueryRow("SELECT table_name, column_name, geometry_type_name, srs_id FROM gpkg_geometry_columns").
+		Scan(&name, &geomCol, &geomType, &srsID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Layer{}, fmt.Errorf("gpkg: no feature layer in %s", path)
+	}
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Layer{}, fmt.Errorf("no geometry columns found in %s: %w", path, err)
-		}
-		return Layer{}, fmt.Errorf("querying gpkg_geometry_columns failed: %w", err)
+		return Layer{}, fmt.Errorf("gpkg: gpkg_geometry_columns: %w", err)
+	}
+
+	srs := SRS{ID: srsID}
+	err = db.QueryRow("SELECT srs_name, organization, organization_coordsys_id, definition FROM gpkg_spatial_ref_sys WHERE srs_id = ?", srsID).
+		Scan(&srs.Name, &srs.Organization, &srs.OrgID, &srs.Definition)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Layer{}, fmt.Errorf("gpkg: srs_id %d not in gpkg_spatial_ref_sys", srsID)
+	}
+	if err != nil {
+		return Layer{}, fmt.Errorf("gpkg: gpkg_spatial_ref_sys: %w", err)
 	}
 
 	rows, err := db.Query("PRAGMA table_info(" + quoteIdent(name) + ")")
@@ -131,10 +153,12 @@ func Read(path string) (Layer, error) {
 	}
 
 	return Layer{
-		Name:     name,
-		SrsID:    srsID,
-		Columns:  cols,
-		Features: features,
+		Name:       name,
+		GeomColumn: geomCol,
+		GeomType:   geomType,
+		SRS:        srs,
+		Columns:    cols,
+		Features:   features,
 	}, nil
 }
 
